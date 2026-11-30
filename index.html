@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZUKAI</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <div class="brand">ZUKAI</div>
+      <div id="filename" class="filename">名称未設定</div>
+      <div class="group">
+        <button data-cmd="new" title="新規（⌘N）">新規</button>
+        <button data-cmd="open" title="開く（⌘O）">開く</button>
+        <button data-cmd="save" title="保存（⌘S）">保存</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="group">
+        <label class="sr" for="style-select">スタイル</label>
+        <select id="style-select" title="スタイル">
+          <option value="classic">A クラシック</option>
+          <option value="chip">B モダン・チップ</option>
+          <option value="band">C モダン・帯</option>
+        </select>
+        <button data-cmd="mono" id="mono-btn" title="白黒表示の切り替え">白黒</button>
+      </div>
+      <div class="group">
+        <button data-cmd="tidy-weak" title="グリッドに吸い寄せ">ととのえる 弱</button>
+        <button data-cmd="tidy-mid" class="primary" title="行と列をそろえる（T）">ととのえる 中</button>
+      </div>
+      <div class="group">
+        <button data-cmd="labels">ラベル設定</button>
+        <button data-cmd="rules">接続ルール</button>
+      </div>
+      <div class="group zoom">
+        <button data-cmd="zoom-out" title="縮小（⌘−）" aria-label="縮小">−</button>
+        <button data-cmd="zoom-reset" id="zoom-label" title="100%に戻す（⌘0）">100%</button>
+        <button data-cmd="zoom-in" title="拡大（⌘＋）" aria-label="拡大">＋</button>
+        <button data-cmd="zoom-fit" title="全体を表示（⇧1）">全体</button>
+      </div>
+    </header>
+    <div id="body">
+      <aside id="palette"></aside>
+      <main id="viewport" tabindex="-1">
+        <div id="world">
+          <svg id="links" width="1" height="1"></svg>
+          <div id="cards"></div>
+        </div>
+        <div id="marquee" class="hidden"></div>
+        <div id="empty-hint">ダブルクリックでカードを作成</div>
+      </main>
+      <aside id="inspector"></aside>
+    </div>
+    <footer id="status"></footer>
+    <div id="menu" class="menu hidden"></div>
+    <div id="modal-back" class="hidden"><div id="modal"></div></div>
+    <div id="toast" class="hidden"></div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
