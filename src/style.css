@@ -27,6 +27,10 @@ button, select, input, textarea { font-family: inherit; color: inherit; }
 #toolbar button:hover { border-color: #b9b6ac; }
 #toolbar button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
 #toolbar button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.split { display: flex; }
+.split #tidy-run { border-radius: 6px 0 0 6px; }
+.split #tidy-level { border-radius: 0 6px 6px 0; border-left: 1px solid rgba(255,255,255,0.45); padding: 0 9px; }
+.menu .desc { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 1px; }
 .zoom #zoom-label { min-width: 58px; font-variant-numeric: tabular-nums; }
 
 #body { flex: 1 1 auto; display: flex; min-height: 0; }

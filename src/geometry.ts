@@ -196,7 +196,8 @@ export function routes(doc: Doc, boxes: Map<string, Measured>): Route[] {
         const xs = cards.map((c) => c.x + c.w / 2);
         for (const c of cards) stubs += `M ${c.x + c.w / 2} ${down ? c.y + c.h : c.y} L ${c.x + c.w / 2} ${edge} `;
         stubs += `M ${Math.min(...xs)} ${edge} L ${Math.max(...xs)} ${edge}`;
-        s = [Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * fs, edge];
+        // 束全体の幅の中で位置を決め、まとめ線の範囲に収める
+        s = [Math.max(Math.min(...xs), Math.min(Math.max(...xs), p.src.x + p.src.w * fs)), edge];
       } else {
         // 横に出すときは、その側の一番外のカードから
         const c = p.sSide === 'right' ? cards.reduce((m, c) => (c.x + c.w > m.x + m.w ? c : m)) : cards.reduce((m, c) => (c.x < m.x ? c : m));
@@ -206,6 +207,11 @@ export function routes(doc: Doc, boxes: Map<string, Measured>): Route[] {
       s = point(p.src, p.sSide, fs);
     }
     const t = point(p.dst, p.tSide, ft);
+    // ほぼまっすぐなら、まっすぐにそろえる
+    if (p.link.curve === 'straight') {
+      if (horiz(p.sSide) && Math.abs(s[0] - t[0]) < 14 && t[0] > p.dst.x + 8 && t[0] < p.dst.x + p.dst.w - 8) t[0] = s[0];
+      if (!horiz(p.sSide) && Math.abs(s[1] - t[1]) < 14 && t[1] > p.dst.y + 8 && t[1] < p.dst.y + p.dst.h - 8) t[1] = s[1];
+    }
     const hasHead = p.kind === 'arrow';
     const [nx, ny] = normal[p.tSide];
     let main = '';

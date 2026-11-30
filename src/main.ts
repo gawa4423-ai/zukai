@@ -23,6 +23,16 @@ let editing: string | null = null;
 let editingNew = false;
 let editSnap = '';
 let spaceDown = false;
+let tidyLevel: TidyLevel = (() => {
+  try {
+    const v = localStorage.getItem('zukai.tidyLevel');
+    return v === 'weak' || v === 'strong' ? v : 'mid';
+  } catch {
+    return 'mid';
+  }
+})();
+const TIDY_NAME: Record<TidyLevel, string> = { weak: '弱', mid: '中', strong: '強' };
+const TIDY_DESC: Record<TidyLevel, string> = { weak: 'グリッドに吸い寄せるだけ', mid: '行と列をそろえる', strong: 'つながりで段を決めて並べ直す' };
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const viewport = $('#viewport');
@@ -106,6 +116,7 @@ function render(opts: { skipInspector?: boolean } = {}) {
   $('#filename').textContent = `${fileName(path)}${dirty ? '（未保存）' : ''}`;
   if (isTauri) import('@tauri-apps/api/window').then((w) => w.getCurrentWindow().setTitle(title)).catch(() => {});
   ($('#style-select') as HTMLSelectElement).value = doc.style;
+  $('#tidy-run').textContent = `ととのえる・${TIDY_NAME[tidyLevel]}`;
   $('#mono-btn').classList.toggle('on', doc.mono);
   $('#empty-hint').classList.toggle('hidden', doc.cards.length > 0);
 }
@@ -224,12 +235,14 @@ function renderPalette() {
     <div><div class="ptitle">ラベル（数字キー）</div>${labels}</div>
     <div><div class="ptitle">文字サイズ（[ ] キー）</div><div class="seg">${sizes}</div></div>
     <div class="help">
-      <b>ダブルクリック</b> カード作成・編集<br>
+      <b>クリック</b> カードの文字を編集<br>
+      <b>ダブルクリック</b> 空白にカード作成<br>
+      <b>Esc</b> 編集を終える<br>
       <b>Tab</b> 下につないで作成<br>
       <b>⇧Tab</b> 右につないで作成<br>
       <b>青い点をドラッグ</b> 線を引く<br>
       <b>線を右クリック</b> 種類を変える<br>
-      <b>T</b> ととのえる<br>
+      <b>T</b> ととのえる（強さはボタン右の▼）<br>
       <b>⌘Z / ⇧⌘Z</b> 戻す / やり直す<br>
       <b>⇧1</b> 全体を表示
     </div>`;
@@ -303,7 +316,7 @@ function renderInspector() {
       change(() => selCards.forEach((c) => (c.fixedWidth = w)));
     });
     inspector.querySelector('[data-act=auto-w]')!.addEventListener('click', () => change(() => selCards.forEach((c) => (c.fixedWidth = null))));
-    inspector.querySelector('[data-act=tidy]')!.addEventListener('click', () => runTidy('mid'));
+    inspector.querySelector('[data-act=tidy]')!.addEventListener('click', () => runTidy());
     inspector.querySelector('[data-act=del]')!.addEventListener('click', deleteSelection);
     return;
   }
@@ -463,7 +476,7 @@ function paste(offset = 32) {
   touched();
 }
 
-function runTidy(level: TidyLevel) {
+function runTidy(level: TidyLevel = tidyLevel) {
   const ids = sel.size > 1 ? [...sel] : doc.cards.map((c) => c.id);
   if (!ids.length) return;
   const pos = tidy(doc, boxes, ids, level);
@@ -507,7 +520,7 @@ function startEdit(id: string, isNew = false, selectAll = true) {
         commitEdit();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        cancelEdit();
+        commitEdit();
       } else if (e.key === 'Tab') {
         e.preventDefault();
         commitEdit();
@@ -522,6 +535,7 @@ function startEdit(id: string, isNew = false, selectAll = true) {
   render();
   ta.focus();
   if (selectAll) ta.select();
+  else ta.selectionStart = ta.selectionEnd = ta.value.length;
 }
 
 function positionEditor() {
@@ -575,15 +589,6 @@ function commitEdit() {
   viewport.focus();
 }
 
-function cancelEdit() {
-  if (!editing) return;
-  if (editSnap) doc = JSON.parse(editSnap);
-  editSnap = '';
-  editing = null;
-  sel = new Set([...sel].filter((id) => cardById(id)));
-  render();
-  viewport.focus();
-}
 
 // ---------- 表示範囲（拡大縮小・移動） ----------
 const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4];
@@ -628,7 +633,7 @@ function toWorld(e: { clientX: number; clientY: number }) {
 
 // ---------- マウス操作 ----------
 type Drag =
-  | { mode: 'move'; start: { x: number; y: number }; orig: Map<string, { x: number; y: number }>; snap: string; moved: boolean }
+  | { mode: 'move'; start: { x: number; y: number }; orig: Map<string, { x: number; y: number }>; snap: string; moved: boolean; clickId: string; additive: boolean }
   | { mode: 'link'; from: string; side: string }
   | { mode: 'marquee'; sx: number; sy: number; base: Set<string> }
   | { mode: 'pan'; lx: number; ly: number };
@@ -660,7 +665,7 @@ viewport.addEventListener('pointerdown', (e) => {
     } else if (!sel.has(id)) sel = new Set([id]);
     selLink = null;
     const orig = new Map([...sel].map((sid) => [sid, { x: cardById(sid)!.x, y: cardById(sid)!.y }]));
-    drag = { mode: 'move', start: toWorld(e), orig, snap: snapshot(), moved: false };
+    drag = { mode: 'move', start: toWorld(e), orig, snap: snapshot(), moved: false, clickId: id, additive: e.shiftKey || e.metaKey };
     render();
   } else if (linkId) {
     selLink = linkId;
@@ -733,8 +738,12 @@ viewport.addEventListener('pointerup', (e) => {
       future = [];
       dirty = true;
       scheduleAutosave();
-    }
-    render();
+      render();
+    } else if (!d.additive && cardById(d.clickId)) {
+      // 動かさずにクリックしたら、そのまま文字を書ける
+      sel = new Set([d.clickId]);
+      startEdit(d.clickId, false, false);
+    } else render();
   } else if (d.mode === 'link') {
     const over = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('.card') as HTMLElement | null;
     const p = toWorld(e);
@@ -910,7 +919,7 @@ viewport.addEventListener('contextmenu', (e) => {
       });
       m.querySelector('[data-act=tidy]')!.addEventListener('click', () => {
         hideMenu();
-        runTidy('mid');
+        runTidy();
       });
       m.querySelector('[data-act=fit]')!.addEventListener('click', () => {
         hideMenu();
@@ -920,7 +929,8 @@ viewport.addEventListener('contextmenu', (e) => {
   }
 });
 document.addEventListener('pointerdown', (e) => {
-  if (!menuEl.contains(e.target as Node) && !viewport.contains(e.target as Node)) hideMenu();
+  const t = e.target as HTMLElement;
+  if (!menuEl.contains(t) && !viewport.contains(t) && !t.closest('#tidy-level')) hideMenu();
 });
 
 // ---------- 左パネル ----------
@@ -978,7 +988,7 @@ window.addEventListener('keydown', (e) => {
     case 'BracketLeft': stepSize(-1); return;
     case 'BracketRight': stepSize(1); return;
     case 'Backslash': case 'IntlRo': return;
-    case 'KeyT': runTidy('mid'); return;
+    case 'KeyT': runTidy(); return;
     case 'Enter':
       if (sel.size === 1) { e.preventDefault(); startEdit([...sel][0]); }
       return;
@@ -1100,8 +1110,24 @@ $('#toolbar').addEventListener('click', (e) => {
     case 'open': doOpen(); break;
     case 'save': doSave(); break;
     case 'mono': change(() => (doc.mono = !doc.mono)); break;
-    case 'tidy-weak': runTidy('weak'); break;
-    case 'tidy-mid': runTidy('mid'); break;
+    case 'tidy': runTidy(); break;
+    case 'tidy-level': {
+      const r = b.getBoundingClientRect();
+      const items = (['weak', 'mid', 'strong'] as TidyLevel[])
+        .map((lv) => `<button data-lv="${lv}" class="${lv === tidyLevel ? 'cur' : ''}"><span>${TIDY_NAME[lv]}<span class="desc">${TIDY_DESC[lv]}</span></span>${lv === tidyLevel ? '✓' : ''}</button>`)
+        .join('');
+      showMenu(r.right - 220, r.bottom + 6, `<div class="mt">ととのえる強さ</div>${items}`, (m) => {
+        m.querySelectorAll<HTMLElement>('[data-lv]').forEach((x) =>
+          x.addEventListener('click', () => {
+            tidyLevel = x.dataset.lv as TidyLevel;
+            try { localStorage.setItem('zukai.tidyLevel', tidyLevel); } catch { /* 無視 */ }
+            hideMenu();
+            render();
+          }),
+        );
+      });
+      break;
+    }
     case 'labels': openLabelEditor(); break;
     case 'rules': openRules(); break;
     case 'zoom-in': zoomStep(1); break;
@@ -1138,7 +1164,7 @@ function openLabelEditor() {
     const l = labelOf(doc, editLabelId);
     const opt = (key: string, items: [string, string][]) =>
       `<div class="seg" data-key="${key}">${items.map(([v, t]) => `<button data-v="${v}" class="${String((l as unknown as Record<string, unknown>)[key]) === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-    const sample: Card = { id: '__preview', label: l.id, text: 'お互いの攻撃が\n重なりあう', note: '', size: null, x: 0, y: 0, fixedWidth: null };
+    const sample: Card = { id: '__preview', label: l.id, text: '敵の動きが\n読みやすすぎる', note: '', size: null, x: 0, y: 0, fixedWidth: null };
     const m = measure(doc, sample);
     openModal(`
       <h2>ラベルの書式設定</h2>
@@ -1259,10 +1285,10 @@ function sampleDoc(): Doc {
   const d = newDoc();
   const mk = (id: string, label: string, text: string, x: number, y: number, note = ''): Card => ({ id, label, text, note, size: null, x, y, fixedWidth: null });
   d.cards = [
-    mk('a', 'critical', '1：スクロール方向が反発する', 120, 40),
-    mk('b', 'problem', '2：激変する移動速度', 520, 40),
-    mk('s', 'solution', 'スクロール基準を片方のプレイヤーにしぼる', 250, 200, '解決不充分！'),
-    mk('r', 'result', '2人のプレイヤーは\n別物にする必要がある', 290, 360),
+    mk('a', 'critical', '1：毎回同じ展開になる', 120, 40),
+    mk('b', 'problem', '2：上級者がすぐ飽きる', 520, 40),
+    mk('s', 'solution', 'ランダムな天候イベントを入れる', 250, 200, 'バランス調整が必要'),
+    mk('r', 'result', '遊ぶたびに\n違う作戦が必要になる', 290, 360),
   ];
   d.links = [
     { id: 'l1', from: 'a', to: 'b', kind: null, curve: 'straight', text: '' },
@@ -1280,6 +1306,15 @@ function start() {
       const s = JSON.parse(saved);
       if (s?.doc?.cards) {
         doc = s.doc;
+        // 以前の例の文章がそのまま残っていたら、新しい例に置きかえる
+        const fresh = new Map(sampleDoc().cards.map((c) => [c.id, c]));
+        const OLD: Record<string, string> = { a: '1：スクロール方向が反発する', b: '2：激変する移動速度', s: 'スクロール基準を片方のプレイヤーにしぼる', r: '2人のプレイヤーは\n別物にする必要がある' };
+        for (const c of doc.cards) {
+          if (OLD[c.id] && c.text === OLD[c.id]) {
+            c.text = fresh.get(c.id)!.text;
+            if (c.note === '解決不充分！') c.note = fresh.get(c.id)!.note;
+          }
+        }
         path = s.path ?? null;
         dirty = !!s.dirty;
         restored = true;

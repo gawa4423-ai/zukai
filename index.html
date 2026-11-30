@@ -27,8 +27,10 @@
         <button data-cmd="mono" id="mono-btn" title="白黒表示の切り替え">白黒</button>
       </div>
       <div class="group">
-        <button data-cmd="tidy-weak" title="グリッドに吸い寄せ">ととのえる 弱</button>
-        <button data-cmd="tidy-mid" class="primary" title="行と列をそろえる（T）">ととのえる 中</button>
+        <div class="split">
+          <button data-cmd="tidy" id="tidy-run" class="primary" title="選んだ強さでととのえる（T）">ととのえる・中</button>
+          <button data-cmd="tidy-level" id="tidy-level" class="primary" title="強さを選ぶ" aria-label="ととのえる強さを選ぶ"><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M0 0 L10 0 L5 6 Z" fill="currentColor"></path></svg></button>
+        </div>
       </div>
       <div class="group">
         <button data-cmd="labels">ラベル設定</button>
